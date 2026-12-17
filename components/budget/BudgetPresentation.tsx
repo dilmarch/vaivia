@@ -103,7 +103,7 @@ const EXPENSE_CHART_COLORS = [
   "#a3e635",
 ];
 
-const EXPENSE_COLUMN_OPTIONS = [
+const TRANSACTION_COLUMN_OPTIONS = [
   ["date", "Date"],
   ["category", "Category"],
   ["original", "Original currency"],
@@ -111,6 +111,8 @@ const EXPENSE_COLUMN_OPTIONS = [
   ["paidFor", "Paid for"],
   ["paidBy", "Paid by"],
 ] as const;
+
+type TransactionColumns = Record<(typeof TRANSACTION_COLUMN_OPTIONS)[number][0], boolean>;
 
 export function CurrencyHeroSummaryPresentation({
   currency,
@@ -405,7 +407,7 @@ function BudgetTabsPresentation({
     <div className="inline-flex rounded-full border border-white/10 bg-white/[0.06] p-1 shadow-xl shadow-black/20">
       {(["budget", "expenses"] as const).map((tabMode) => {
         const props: TabActionProps = {
-          children: tabMode === "budget" ? "Budget" : "Expenses",
+          children: tabMode === "budget" ? "Budget" : "Transactions",
           className: `rounded-full px-5 py-2 text-sm font-black transition ${
             mode === tabMode
               ? "bg-lime-300 text-slate-950 shadow-[0_0_22px_rgba(var(--vaivia-neon-rgb),0.22)]"
@@ -735,7 +737,10 @@ function BudgetDashboardPresentation({
                   label="Total expenses"
                   value={formatCurrency(totals.spent, reportingCurrency)}
                 />
-                <SummaryCard label="Expenses" value={String(expenses.length)} />
+                <SummaryCard
+                  label="Transactions"
+                  value={String(expenses.length + settlementPayments.length)}
+                />
                 <SummaryCard label="Reporting currency" value={reportingCurrency} />
               </div>
               <RunningTotalPresentation
@@ -944,7 +949,53 @@ function ExpenseActionButton({
   );
 }
 
-function ExpensesDashboardPresentation({
+function SettlementTransactionRow({
+  payment,
+  participants,
+  reportingCurrency,
+  visibleColumns,
+}: {
+  payment: TripExpenseSettlement;
+  participants: BudgetParticipant[];
+  reportingCurrency: string;
+  visibleColumns: TransactionColumns;
+}) {
+  const payer = getParticipantFromValue(payment.paid_by_participant_value, participants);
+  const payerLabel = getParticipantLabelFromValue(payment.paid_by_participant_value, participants);
+  const recipientLabel = getParticipantLabelFromValue(payment.received_by_participant_value, participants);
+
+  return (
+    <tr className="text-white">
+      {visibleColumns.date ? (
+        <td className="px-5 py-4 font-semibold text-lime-100">{payment.settled_on}</td>
+      ) : null}
+      <td className="px-5 py-4">
+        <span className="font-bold">Settlement payment</span>
+        <span className="mt-1 block text-xs text-slate-400">
+          From {payerLabel} to {recipientLabel}
+        </span>
+      </td>
+      {visibleColumns.category ? <td className="px-5 py-4 text-slate-500">—</td> : null}
+      {visibleColumns.original ? <td className="px-5 py-4 text-slate-500">—</td> : null}
+      {visibleColumns.rate ? <td className="px-5 py-4 text-slate-500">—</td> : null}
+      <td className="px-5 py-4 font-black">
+        {formatCurrency(payment.amount, payment.reporting_currency)}
+        {payment.reporting_currency !== reportingCurrency ? ` ${payment.reporting_currency}` : null}
+      </td>
+      {visibleColumns.paidFor ? <td className="px-5 py-4 text-slate-500">—</td> : null}
+      {visibleColumns.paidBy ? (
+        <td className="px-5 py-4">
+          <span aria-label={`Paid by ${payerLabel}`} title={payerLabel}>
+            <ParticipantAvatar participant={payer} label={payerLabel} />
+          </span>
+        </td>
+      ) : null}
+      <td />
+    </tr>
+  );
+}
+
+function TransactionsDashboardPresentation({
   data,
   actions,
 }: {
@@ -961,7 +1012,7 @@ function ExpensesDashboardPresentation({
     defaultCurrency,
   } = data;
   const reportingCurrency = defaultCurrency || "CAD";
-  const [visibleColumns, setVisibleColumns] = useState({
+  const [visibleColumns, setVisibleColumns] = useState<TransactionColumns>({
     date: true,
     category: true,
     original: true,
@@ -1008,16 +1059,30 @@ function ExpensesDashboardPresentation({
     participants,
     settlementPayments,
   });
+  const transactions = [
+    ...expenses.map((expense) => ({
+      kind: "expense" as const,
+      expense,
+      date: expense.transaction_date || expense.expense_date,
+      createdAt: expense.created_at || "",
+    })),
+    ...settlementPayments.map((payment) => ({
+      kind: "settlement" as const,
+      payment,
+      date: payment.settled_on,
+      createdAt: payment.created_at || "",
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
   return (
-    <section className="space-y-6" data-budget-presentation="expenses">
+    <section className="space-y-6" data-budget-presentation="transactions">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm font-black uppercase tracking-[0.28em] text-lime-300">
             {tripTitle}
           </p>
           <h1 className="mt-2 text-5xl font-black tracking-tight text-white">
-            Expenses
+            Transactions
           </h1>
           <p className="mt-2 text-sm font-semibold text-slate-400">
             Stable reporting totals use stored exchange rates.
@@ -1042,7 +1107,7 @@ function ExpensesDashboardPresentation({
           label="Total spent"
           value={formatCurrency(totalSpent, reportingCurrency)}
         />
-        <SummaryCard label="Expenses" value={String(expenses.length)} />
+        <SummaryCard label="Transactions" value={String(transactions.length)} />
       </div>
       {sharedSpendingByMember.length > 0 ? (
         <section aria-labelledby="shared-spending-heading">
@@ -1080,13 +1145,12 @@ function ExpensesDashboardPresentation({
         expenses={expenses}
         reportingCurrency={reportingCurrency}
       />
-      {expenses.length === 0 ? (
+      {transactions.length === 0 ? (
         <div className="rounded-[2rem] border border-white/10 bg-white/[0.06] p-8 text-white shadow-2xl shadow-black/30">
           <Receipt className="h-10 w-10 text-lime-300" />
-          <h2 className="mt-4 text-2xl font-black">No expenses yet.</h2>
+          <h2 className="mt-4 text-2xl font-black">No transactions yet.</h2>
           <p className="mt-2 text-sm font-semibold text-slate-400">
-            Add costs as you book or pay for things. The original amount and
-            currency stay preserved.
+            Add an expense or record a payment to start tracking transactions.
           </p>
         </div>
       ) : (
@@ -1098,7 +1162,7 @@ function ExpensesDashboardPresentation({
                 Filter columns
               </summary>
               <div className="absolute right-0 z-20 mt-2 w-56 space-y-1 rounded-2xl border border-white/10 bg-[#160b20] p-2 shadow-2xl shadow-black/50">
-                {EXPENSE_COLUMN_OPTIONS.map(([key, label]) => (
+                {TRANSACTION_COLUMN_OPTIONS.map(([key, label]) => (
                   <label
                     key={key}
                     className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm font-bold text-slate-200 transition hover:bg-white/[0.08]"
@@ -1121,7 +1185,7 @@ function ExpensesDashboardPresentation({
             </details>
           </div>
           <div className="overflow-x-auto">
-            <table className="min-w-[1080px] w-full text-left">
+            <table aria-label="Transactions" className="min-w-[1080px] w-full text-left">
               <thead className="bg-white/[0.04] text-xs font-black uppercase tracking-[0.16em] text-slate-400">
                 <tr>
                   {visibleColumns.date ? <th className="px-5 py-3">Date</th> : null}
@@ -1138,15 +1202,28 @@ function ExpensesDashboardPresentation({
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10 text-sm">
-                {expenses.map((expense) => {
+                {transactions.map((transaction) => {
+                  if (transaction.kind === "settlement") {
+                    return (
+                      <SettlementTransactionRow
+                        key={`settlement:${transaction.payment.id}`}
+                        payment={transaction.payment}
+                        participants={participants}
+                        reportingCurrency={reportingCurrency}
+                        visibleColumns={visibleColumns}
+                      />
+                    );
+                  }
+
+                  const { expense, date } = transaction;
                   const payer = getPayerParticipant(expense, participants);
                   const payerLabel = getPayerLabel(expense, participants);
                   const expenseSplits = splitsByExpenseId.get(expense.id) || [];
                   return (
-                    <tr key={expense.id} className="text-white">
+                    <tr key={`expense:${expense.id}`} className="text-white">
                       {visibleColumns.date ? (
                         <td className="px-5 py-4 font-semibold text-lime-100">
-                          {expense.expense_date}
+                          {date}
                         </td>
                       ) : null}
                       <td className="px-5 py-4">
@@ -1291,7 +1368,7 @@ export function BudgetFeaturePresentation({
         {mode === "budget" ? (
           <BudgetDashboardPresentation data={data} actions={actions} />
         ) : (
-          <ExpensesDashboardPresentation data={data} actions={actions} />
+          <TransactionsDashboardPresentation data={data} actions={actions} />
         )}
       </div>
     </section>

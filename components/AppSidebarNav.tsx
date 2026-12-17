@@ -218,7 +218,7 @@ function getNavItems(pathname: string, isSuperAdmin: boolean, isEventOrganizer: 
                         pathname.endsWith("/budget") || pathname.endsWith("/budget/"),
                 },
                 {
-                    label: "Expenses",
+                    label: "Transactions",
                     href: `${tripHref}/budget/expenses`,
                     match: (pathname) => pathname.includes("/budget/expenses"),
                 },

@@ -13,13 +13,14 @@ import CostAllocationFields from "@/components/budget/CostAllocationFields";
 import BudgetFeatureClient, {
     AddExpenseModal,
 } from "@/components/budget/BudgetFeatureClient";
-import type { BudgetParticipant, TripExpense } from "@/lib/budget";
+import { formatCurrency, type BudgetParticipant, type TripExpense } from "@/lib/budget";
 import type { TripAudienceOption } from "@/lib/tripAudience";
 
 const routerPush = vi.fn();
 const routerRefresh = vi.fn();
-const { createExpenseCategoryMock, updateExpenseMock } = vi.hoisted(() => ({
+const { createExpenseCategoryMock, createExpenseSettlementMock, updateExpenseMock } = vi.hoisted(() => ({
     createExpenseCategoryMock: vi.fn(),
+    createExpenseSettlementMock: vi.fn(),
     updateExpenseMock: vi.fn(),
 }));
 
@@ -37,7 +38,7 @@ vi.mock("@/app/actions/budget", () => ({
     createBudget: vi.fn(),
     createExpense: vi.fn(),
     createExpenseCategory: createExpenseCategoryMock,
-    createExpenseSettlement: vi.fn(),
+    createExpenseSettlement: createExpenseSettlementMock,
     deleteExpense: vi.fn(),
     updateBudget: vi.fn(),
     updateExpense: updateExpenseMock,
@@ -90,6 +91,7 @@ beforeEach(() => {
     routerPush.mockClear();
     routerRefresh.mockClear();
     createExpenseCategoryMock.mockReset();
+    createExpenseSettlementMock.mockReset();
     updateExpenseMock.mockReset();
 });
 
@@ -738,9 +740,13 @@ describe("expense reporting", () => {
                 'input[name="received_by_participant_value"]'
             )?.value
         ).toBe("member:member-b");
+
+        fireEvent.submit(dialog.querySelector("form")!);
+        await waitFor(() => expect(routerRefresh).toHaveBeenCalledOnce());
+        expect(createExpenseSettlementMock).toHaveBeenCalledOnce();
     });
 
-    it("applies recorded settlements and renders the category distribution", async () => {
+    it("lists recorded settlements by date and keeps spending totals expense-only", () => {
         const expense: TripExpense = {
             id: "expense-a",
             trip_id: "trip-a",
@@ -797,7 +803,7 @@ describe("expense reporting", () => {
                         received_by_participant_value: "member:member-a",
                         amount: 50,
                         reporting_currency: "CAD",
-                        settled_on: "2026-07-19",
+                        settled_on: "2026-07-20",
                         created_by: "user-b",
                     },
                 ]}
@@ -807,6 +813,17 @@ describe("expense reporting", () => {
             />
         );
 
+        expect(screen.getByRole("heading", { name: "Transactions" })).toBeInTheDocument();
+        const table = screen.getByRole("table", { name: "Transactions" });
+        const [, paymentRow, expenseRow] = within(table).getAllByRole("row");
+        expect(paymentRow).toHaveTextContent("2026-07-20");
+        expect(paymentRow).toHaveTextContent("Settlement payment");
+        expect(paymentRow).toHaveTextContent("From Blair to Me");
+        expect(paymentRow).toHaveTextContent(formatCurrency(50, "CAD"));
+        expect(within(paymentRow).queryByRole("button")).not.toBeInTheDocument();
+        expect(expenseRow).toHaveTextContent("Museum");
+        expect(screen.getByText("Transactions", { selector: "p" }).parentElement).toHaveTextContent("2");
+        expect(screen.getByText("Total spent").parentElement).toHaveTextContent(formatCurrency(100, "CAD"));
         expect(screen.getByText("Everyone is settled up.")).toBeInTheDocument();
         expect(
             screen.getByRole("heading", { name: "Where the trip money went" })

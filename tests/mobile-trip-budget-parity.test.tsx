@@ -162,12 +162,12 @@ describe("mobile Trip Budget strict visual parity", () => {
     },
   );
 
-  it("switches to the exact shared Expenses presentation with chart and rows", async () => {
+  it("switches to the shared Transactions presentation with chart and rows", async () => {
     renderBudget();
     await screen.findAllByRole("heading", { name: "Budget" });
-    fireEvent.click(screen.getByRole("button", { name: "Expenses" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transactions" }));
 
-    expect(screen.getByRole("heading", { name: "Expenses" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Transactions" })).toBeInTheDocument();
     expect(
       screen.getByRole("img", {
         name: "Expense distribution across 1 categories",
@@ -182,7 +182,34 @@ describe("mobile Trip Budget strict visual parity", () => {
     expect(screen.getByText("Blair Chen owes Me")).toBeInTheDocument();
   });
 
-  it("renders the shared no-budget and no-expenses states", async () => {
+  it("renders transactions when the only activity is a settlement", async () => {
+    renderBudget({
+      ...detail,
+      budget: {
+        ...detail.budget,
+        expenses: [],
+        splits: [],
+        settlementPayments: [{
+          id: "payment-1",
+          trip_id: "trip-1",
+          paid_by_participant_value: "member_user:user-2",
+          received_by_participant_value: "member:member-1",
+          amount: 25,
+          reporting_currency: "USD",
+          settled_on: "2026-09-14",
+          created_by: "user-2",
+        }],
+      },
+    });
+    await screen.findAllByRole("heading", { name: "Budget" });
+    fireEvent.click(screen.getByRole("button", { name: "Transactions" }));
+
+    const table = screen.getByRole("table", { name: "Transactions" });
+    expect(within(table).getByText("From Blair Chen to Me")).toBeInTheDocument();
+    expect(within(table).getByText("$25.00 USD")).toBeInTheDocument();
+  });
+
+  it("renders the shared no-budget and no-transactions states", async () => {
     renderBudget({
       ...detail,
       budget: {
@@ -194,7 +221,7 @@ describe("mobile Trip Budget strict visual parity", () => {
       },
     });
     expect(await screen.findByText("No budget yet.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Expenses" }));
-    expect(screen.getByText("No expenses yet.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Transactions" }));
+    expect(screen.getByText("No transactions yet.")).toBeInTheDocument();
   });
 });

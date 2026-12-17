@@ -57,7 +57,7 @@ describe("desktop sidebar secondary navigation", () => {
         ]);
         expectSubnavLinks("Budget views", [
             ["Budget", "/trips/trip-a/budget"],
-            ["Expenses", "/trips/trip-a/budget/expenses"],
+            ["Transactions", "/trips/trip-a/budget/expenses"],
         ]);
         expectSubnavLinks("Transport views", [
             ["Planned transport", "/trips/trip-a?tab=journey"],

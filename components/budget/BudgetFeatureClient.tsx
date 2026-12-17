@@ -1227,6 +1227,7 @@ function SettleUpModal({
     suggestedSettlement?: BudgetSettlement;
     onClose: () => void;
 }) {
+    const router = useRouter();
     const participantValues = participants.map(participantValue);
     const currentParticipant =
         participants.find((participant) => participant.isCurrentUser) ||
@@ -1278,6 +1279,7 @@ function SettleUpModal({
                         action={async (formData) => {
                             await createExpenseSettlement(formData);
                             requestClose();
+                            router.refresh();
                         }}
                         className={budgetModalBodyClass}
                     >
